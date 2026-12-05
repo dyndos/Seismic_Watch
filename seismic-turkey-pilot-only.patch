@@ -1,0 +1,309 @@
+diff --git a/docs/TURKEY_PLATE_INTERACTION_PILOT_RU.md b/docs/TURKEY_PLATE_INTERACTION_PILOT_RU.md
+new file mode 100644
+index 0000000..6f57c2e
+--- /dev/null
++++ b/docs/TURKEY_PLATE_INTERACTION_PILOT_RU.md
+@@ -0,0 +1,58 @@
++# Пилот: Турция и взаимодействие плит — протокол v0.1
++
++**Статус:** исследовательский черновик, не оперативная система и не зарегистрированный слепой эксперимент. Написан после известных событий 2023 года и существующих исследований в репозитории; нельзя утверждать, что гипотеза или границы выбраны независимо от уже известных исходов. До оценки новых моделей протокол нужно заморозить отдельным коммитом и отвести заключительный тестовый период, не использованный для выбора параметров.
++
++## Цель
++
++Оценивать вероятность **одного или более** землетрясений заданного порога в указанной области и будущем интервале с разделением долгосрочной фоновой активности, локальных последовательностей и экспериментального возможного дальнего взаимодействия. Никаких обещаний точной даты, места или магнитуды. Система не предназначена для решений о безопасности.
++
++## Домены и правила исходов
++
++- Пилотная прямоугольная **область оценки**: долгота `[25°, 48°) E`, широта `[33°, 43°) N`. Это условный прямоугольник вокруг Турции и соседних областей, не граница плит, не регион применения какой-либо физической модели и не радиус влияния. При доработке ячеистого score решать задачу на фиксированной сетке, с одинаковыми границами ячеек для всех моделей.
++- Основной исход-кандидат: Mw≥5,95, глубина 0–70 км включительно, эпицентр внутри области; горизонты 7 и 30 дней от времени выпуска, интервалы `[t0, t0+h)` в UTC. Это уровень исследовательского проекта, не установленный порог полноты регионального каталога. Данные должны позволять измерить полноту, число исходов и мощность теста; при недостаточном числе событий результат будет неопределённым.
++- Входные толчки для ETAS — отдельный, потенциально более низкий и регионально/временно определяемый порог полноты. Не приравнивать автоматически типы ML, mb и Mw и не считать каталог ISC-GEM достаточным для мелких событий.
++- Не применять географическое ограничение области оценки как предел области источников. Для ETAS учитывать буфер и граничные эффекты; для гипотез дальних связей кандидаты могут быть за пределами области, правила отбора фиксируются до оценки. Общий ID события, область источника и принимающая область должны быть явно заданы.
++
++## Данные и реальное время
++
++Кандидаты: USGS ComCat для глобального согласованного источника, региональные каталоги AFAD/KOERI при доступности, лицензии и проверке полноты; GNSS/геодезические данные и опубликованные карты разломов как отдельные источники, а не как факт равномерного покрытия. Нужны единицы, версии, даты публикации, пространственная маска, неопределённость, разрешение и система координат. Не объединять каталоги без сверки идентификаторов, магнитуд и дубликатов.
++
++Отдельно хранить время события, время публикации/доступности, время обновления и время фактического получения. Для строгого прогноза годятся только записи и версии, доступные на момент выпуска. Если есть только современный каталог — отчёт маркируется ретроспективным hindcast по времени возникновения, не as-of/prospective. Хеш скачанного файла фиксирует его содержимое, но не доказывает историческую доступность данных.
++
++## Контрольные модели и сравнение
++
++1. **B0:** фиксированный фоновый benchmark, обученный только на прошлых данных; смещённость и зависимости анализируются отдельно.
++2. **B1:** опубликованный GEAR1 как стационарная сравнительная карта (в указанной области и магнитудном диапазоне; без утверждения, что она обновлена на текущий день). Сначала завершить воспроизведение и сверку карт.
++3. **B2:** региональный ETAS, оценённый на доступных до среза событиях и с учётом полноты; сильный benchmark, не универсально лучшая модель. Число событий и вероятность хотя бы одного — из согласованного распределения модели, включая потомков внутри окна; не применять пуассоновскую формулу автоматически.
++4. **B3:** тот же B2 плюс экспериментальный компонент удалённых источников. Структура компонента, расстояния/задержки и параметры определяются только на обучении/валидации. Контроль должен различать обычную сейсмичность, зависимость событий и сезонную/временную структуру; случайные или сдвинутые контрольные окна разрабатываются заранее.
++
++Текущие K0–K4 в исследовательской ветке не объявлять эквивалентами B0–B3. Свежая деформация и исторические события могут входить в несколько моделей; избегать двойного счёта фона. Корреляция далёких событий не доказывает причинность. Дополнительный модуль не использовать для решений до проверки и калибровки.
++
++## Протокол оценки
++
++- Задать реальные даты train/validation/final holdout после аудита покрытия и полноты. Это не замена пререгистрации: версия и хеш протокола фиксируются до просмотра результатов финального периода. Если прошлые результаты этого периода уже известны, новый нетронутый период или реальная prospective-проверка предпочтительнее.
++- Rolling origin: каждый прогноз обучается и формируется на доступной истории до t0, без настройки по будущему; хранятся версия кода, модель, данные, параметры, времена, геометрия, хеши, качество источников и исходный прогноз. Оценка и публикация ведутся отдельно. Точку среза, режим обновления и обработку задержек фиксировать заранее.
++- Для каждого горизонта: N-тест, spatial/likelihood CSEP-подобные проверки, information gain по общим ячейкам, Brier/log score для P(N≥1), калибровка и observed/expected. Для кластерных моделей использовать симуляции/распределение согласно их определениям. Для неопределённости различий использовать временные блоки или последовательности с учётом зависимости и перекрытия окон; не объявлять пересекающиеся события независимыми.
++- Сравнить B3 с B2 на одном наборе периодов и источников; сохранять все прогнозы, включая промахи. Для ограниченных данных заранее задать минимальную статистическую мощность и явный результат «недостаточно данных»; не выбираем количественный порог вслепую.
++- Нормировка на фактически наблюдённое число допустима как отдельная ретроспективная диагностика пространственной формы, но не как прогноз, известный в момент выпуска.
++
++## Текущая реализация
++
++`research/turkey_pilot_catalog_audit.py` читает уже нормализованный CSV, фильтрует один указанный источник и считает события в области и интервале. Это **только проверка состава**, а не оценка полноты, прогноз, загрузка новых данных или реализация ETAS. Результат обозначается `catalogue_count_audit_not_a_forecast`; вывод требует новый файл и не перезаписывает существующий.
++
++Пример для существующего локального нормализованного каталога (границы задаются только как пример аудита, а не выбранное обучение):
++
++```powershell
++python -m research.turkey_pilot_catalog_audit `
++  --catalogue '.\research\outputs\global-catalogue\global_catalogue_normalized.csv' `
++  --source 'ISC-GEM-main' `
++  --start '2000-01-01T00:00:00Z' `
++  --end '2024-01-01T00:00:00Z' `
++  --output '.\research\outputs\turkey-pilot\iscgem-audit-2000-2023.json'
++```
++
++Проверки: `python -m research.validate_registries`, `python -m compileall -q research`, `python -m pytest -q research/tests`.
++
++## Следующий этап
++
++Получить и проверить доступность/лицензию регионального каталога, его полноту и магнитуды; отдельно завершить аудит и извлечение S/T родителей. Затем согласовать модель данных, правила исторических снимков, сетку, тестовые окна и минимальную мощность. После этого — ETAS benchmark и чистый эксперимент дальнего взаимодействия. Глобальная работоспособность и выводы о конкретных цепочках пока не подтверждены.
+diff --git a/research/tests/test_turkey_pilot_catalog_audit.py b/research/tests/test_turkey_pilot_catalog_audit.py
+new file mode 100644
+index 0000000..88641c0
+--- /dev/null
++++ b/research/tests/test_turkey_pilot_catalog_audit.py
+@@ -0,0 +1,78 @@
++import csv
++from datetime import datetime, timezone
++
++import pytest
++
++from research.turkey_pilot_catalog_audit import audit_catalog, parse_utc
++
++FIELDS = ["event_id", "source", "origin_time", "latitude", "longitude", "depth_km", "mw", "mw_eligible"]
++START = datetime(2020, 1, 1, tzinfo=timezone.utc)
++END = datetime(2021, 1, 1, tzinfo=timezone.utc)
++
++
++def row(event_id, time="2020-06-01T00:00:00Z", lat="37", lon="36", depth="10", mw="6", eligible="true", source="ISC-GEM-main"):
++    return [event_id, source, time, lat, lon, depth, mw, eligible]
++
++
++def make_csv(path, rows):
++    with path.open("w", encoding="utf-8", newline="") as stream:
++        w = csv.writer(stream)
++        w.writerow(FIELDS)
++        w.writerows(rows)
++
++
++def test_filters_boundaries_time_magnitude_depth_and_source(tmp_path):
++    path = tmp_path / "catalog.csv"
++    make_csv(path, [
++        row("inside", time="2020-01-01T00:00:00Z", lat="33", lon="25", depth="70", mw="5.95"),
++        row("end", time="2021-01-01T00:00:00Z"),
++        row("east", lon="48"), row("north", lat="43"),
++        row("no-depth", depth=""), row("bad-depth", depth="NaN"),
++        row("deep", depth="70.1"), row("non-mw", eligible="false"),
++        row("bad-mw", mw="inf"), row("other", source="ComCat"),
++        row("small", mw="4.5"),
++    ])
++    result = audit_catalog(path, START, END, "ISC-GEM-main")
++    assert result["threshold_counts"]["mw_ge_5.95"] == 1
++    assert result["threshold_counts"]["mw_ge_4.50"] == 2
++    assert result["counts"]["eligible_events_all_mw"] == 2
++    assert result["counts"]["excluded_outside_time"] == 1
++    assert result["counts"]["excluded_outside_box"] == 2
++    assert result["counts"]["excluded_unknown_or_invalid_depth"] == 2
++    assert result["counts"]["excluded_depth_outside_0_70"] == 1
++    assert result["counts"]["excluded_not_mw_eligible"] == 1
++    assert result["counts"]["excluded_invalid_mw"] == 1
++    assert result["counts"]["excluded_source"] == 1
++    assert result["monthly_mw_ge_4_5_nonzero_only"] == {"2020-01": 1, "2020-06": 1}
++
++
++def test_duplicate_event_id_fails_even_when_one_is_outside_time(tmp_path):
++    path = tmp_path / "catalog.csv"
++    make_csv(path, [row("same"), row("same", time="2022-01-01T00:00:00Z")])
++    with pytest.raises(ValueError, match="Duplicate event_id"):
++        audit_catalog(path, START, END, "ISC-GEM-main")
++
++
++def test_empty_source_or_no_matching_rows_fail(tmp_path):
++    path = tmp_path / "catalog.csv"
++    make_csv(path, [row("one")])
++    with pytest.raises(ValueError, match="one source"):
++        audit_catalog(path, START, END, "all")
++    with pytest.raises(ValueError, match="No rows"):
++        audit_catalog(path, START, END, "different")
++
++
++def test_dates_must_have_offsets_and_nonempty_period(tmp_path):
++    with pytest.raises(ValueError, match="UTC offset"):
++        parse_utc("2020-01-01T00:00:00")
++    path = tmp_path / "catalog.csv"
++    make_csv(path, [row("one")])
++    with pytest.raises(ValueError, match="later"):
++        audit_catalog(path, START, START, "ISC-GEM-main")
++
++
++def test_missing_required_columns_fail(tmp_path):
++    path = tmp_path / "bad.csv"
++    path.write_text("source,origin_time\nx,2020-01-01T00:00:00Z\n", encoding="utf-8")
++    with pytest.raises(ValueError, match="Missing required"):
++        audit_catalog(path, START, END, "x")
+diff --git a/research/turkey_pilot_catalog_audit.py b/research/turkey_pilot_catalog_audit.py
+new file mode 100644
+index 0000000..2def215
+--- /dev/null
++++ b/research/turkey_pilot_catalog_audit.py
+@@ -0,0 +1,155 @@
++"""Read-only retrospective catalogue suitability audit for the Turkey pilot.
++
++This counts events; it does not fit a model, estimate completeness, or forecast.
++Input is the existing normalized CSV schema (research.global_catalog). Event
++origin-time filtering does not reconstruct which record versions were known at
++historical cutoffs. Output is written only to an explicitly new JSON file.
++"""
++from __future__ import annotations
++
++import argparse
++import csv
++import hashlib
++import json
++import math
++from collections import Counter
++from datetime import datetime, timezone
++from pathlib import Path
++from typing import Any
++
++WEST, EAST, SOUTH, NORTH = 25.0, 48.0, 33.0, 43.0
++REQUIRED = {"event_id", "source", "origin_time", "latitude", "longitude", "depth_km", "mw", "mw_eligible"}
++
++
++def parse_utc(raw: str) -> datetime:
++    value = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
++    if value.tzinfo is None or value.utcoffset() is None:
++        raise ValueError("Dates must include a UTC offset")
++    return value.astimezone(timezone.utc)
++
++
++def finite(raw: str | None) -> float | None:
++    if raw is None or not str(raw).strip():
++        return None
++    try:
++        value = float(raw)
++    except ValueError:
++        return None
++    return value if math.isfinite(value) else None
++
++
++def file_hash(path: Path) -> str:
++    digest = hashlib.sha256()
++    with path.open("rb") as stream:
++        for block in iter(lambda: stream.read(1024 * 1024), b""):
++            digest.update(block)
++    return digest.hexdigest()
++
++
++def audit_catalog(path: Path, start: datetime, end: datetime, source: str) -> dict[str, Any]:
++    if start.tzinfo is None or end.tzinfo is None or start.utcoffset() is None or end.utcoffset() is None:
++        raise ValueError("start and end must be timezone-aware")
++    start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
++    if not start < end:
++        raise ValueError("end must be later than start")
++    if not source.strip() or source.lower() == "all":
++        raise ValueError("Specify one source explicitly; mixed catalogues require separate reconciliation")
++    counts: Counter[str] = Counter()
++    thresholds: Counter[str] = Counter()
++    months: Counter[str] = Counter()
++    seen: set[str] = set()
++    with path.open("r", encoding="utf-8-sig", newline="") as stream:
++        reader = csv.DictReader(stream)
++        missing = REQUIRED - set(reader.fieldnames or [])
++        if missing:
++            raise ValueError(f"Missing required catalogue columns: {sorted(missing)}")
++        for row in reader:
++            counts["rows_read"] += 1
++            if row["source"] != source:
++                counts["excluded_source"] += 1
++                continue
++            event_id = (row.get("event_id") or "").strip()
++            if not event_id:
++                raise ValueError("Selected source contains an empty event_id")
++            if event_id in seen:
++                raise ValueError(f"Duplicate event_id in selected source: {event_id}")
++            seen.add(event_id)
++            try:
++                timestamp = parse_utc(row["origin_time"])
++            except (ValueError, TypeError):
++                counts["excluded_invalid_time"] += 1
++                continue
++            if not start <= timestamp < end:
++                counts["excluded_outside_time"] += 1
++                continue
++            lat, lon = finite(row.get("latitude")), finite(row.get("longitude"))
++            if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
++                counts["excluded_invalid_coordinates"] += 1
++                continue
++            if not (SOUTH <= lat < NORTH and WEST <= lon < EAST):
++                counts["excluded_outside_box"] += 1
++                continue
++            flag = (row.get("mw_eligible") or "").strip().lower()
++            if flag not in {"true", "1", "yes", "y"}:
++                counts["excluded_not_mw_eligible"] += 1
++                continue
++            magnitude = finite(row.get("mw"))
++            if magnitude is None:
++                counts["excluded_invalid_mw"] += 1
++                continue
++            depth = finite(row.get("depth_km"))
++            if depth is None:
++                counts["excluded_unknown_or_invalid_depth"] += 1
++                continue
++            if not 0 <= depth <= 70:
++                counts["excluded_depth_outside_0_70"] += 1
++                continue
++            counts["eligible_events_all_mw"] += 1
++            for threshold in (4.0, 4.5, 5.0, 5.95, 6.5):
++                if magnitude >= threshold:
++                    thresholds[f"mw_ge_{threshold:.2f}"] += 1
++            if magnitude >= 4.5:
++                months[timestamp.strftime("%Y-%m")] += 1
++    if not seen:
++        raise ValueError(f"No rows found for source {source!r}")
++    return {
++        "schema_version": "1.0.0",
++        "status": "catalogue_count_audit_not_a_forecast",
++        "catalogue_sha256": file_hash(path),
++        "source_exact": source,
++        "filter": {
++            "time_utc_start_inclusive": start.isoformat(), "time_utc_end_exclusive": end.isoformat(),
++            "longitude_degrees_half_open": [WEST, EAST], "latitude_degrees_half_open": [SOUTH, NORTH],
++            "depth_km_inclusive": [0, 70], "mw_eligible_required": True,
++        },
++        "counts": dict(counts),
++        "threshold_counts": {f"mw_ge_{t:.2f}": thresholds[f"mw_ge_{t:.2f}"] for t in (4.0, 4.5, 5.0, 5.95, 6.5)},
++        "monthly_mw_ge_4_5_nonzero_only": dict(sorted(months.items())),
++        "limitations": [
++            "Counts do not determine magnitude of completeness or rate calibration.",
++            "Origin-time filtering is not an as-of snapshot; revised catalogues can leak future information.",
++            "A single source only; unverified magnitude types are excluded. No de-duplication between sources.",
++            "The rectangular box is a pilot study area, not a plate boundary or physical influence cutoff.",
++            "Aftershocks are included; raw counts are dependent, not independent Poisson trials.",
++        ],
++    }
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--catalogue", type=Path, required=True)
++    parser.add_argument("--source", required=True, help="Exact source label, e.g. ISC-GEM-main")
++    parser.add_argument("--start", required=True, help="Inclusive timestamp with UTC offset")
++    parser.add_argument("--end", required=True, help="Exclusive timestamp with UTC offset")
++    parser.add_argument("--output", type=Path, required=True, help="New JSON path; never overwritten")
++    args = parser.parse_args()
++    result = audit_catalog(args.catalogue, parse_utc(args.start), parse_utc(args.end), args.source)
++    args.output.parent.mkdir(parents=True, exist_ok=True)
++    with args.output.open("x", encoding="utf-8") as stream:
++        json.dump(result, stream, ensure_ascii=False, indent=2, allow_nan=False)
++        stream.write("\n")
++    print(f"Audit written to {args.output}; eligible events: {result['counts'].get('eligible_events_all_mw', 0)}")
++
++
++if __name__ == "__main__":
++    main()

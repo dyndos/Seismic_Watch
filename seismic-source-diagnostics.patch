@@ -1,0 +1,132 @@
+diff --git a/research/fortran_source_audit.py b/research/fortran_source_audit.py
+new file mode 100644
+index 0000000..4e5ff3a
+--- /dev/null
++++ b/research/fortran_source_audit.py
+@@ -0,0 +1,75 @@
++"""Read-only audit of two known expressions in the supplied Bird Fortran sources.
++
++This is a source-pattern diagnostic, not proof that an executable was built from
++these sources or that either branch is reached by real data. No source is modified.
++Run: python -m research.fortran_source_audit path/to/SHIFT.f90 path/to/GEAR1.f90
++"""
++from __future__ import annotations
++
++import argparse
++import hashlib
++import json
++import math
++import re
++from pathlib import Path
++
++EARTH_RADIUS_M = 6_371_000.0
++NOMINAL_DISTANCE_M = 200_000.0
++
++
++def threshold_geometry(distance_m: float, radius_m: float) -> dict[str, float]:
++    """Original 2*d/R versus exact squared unit-sphere chord for arc d."""
++    if not all(math.isfinite(v) and v > 0 for v in (distance_m, radius_m)):
++        raise ValueError("Distance and radius must be finite and positive")
++    if distance_m > math.pi * radius_m:
++        raise ValueError("Arc distance must not exceed half the circumference")
++    original = 2.0 * distance_m / radius_m
++    if original > 4.0:
++        raise ValueError("Original threshold exceeds maximum squared chord")
++    return {
++        "nominal_arc_distance_m": distance_m,
++        "original_squared_chord_threshold": original,
++        "exact_squared_chord_for_nominal_arc": 4.0 * math.sin(distance_m / (2.0 * radius_m)) ** 2,
++        "original_implied_arc_distance_m": 2.0 * radius_m * math.asin(math.sqrt(original) / 2.0),
++    }
++
++
++def audit_text(text: str) -> dict[str, object]:
++    """Find patterns in active lines only; source-specific interpretation."""
++    active = []
++    for line_no, line in enumerate(text.splitlines(), 1):
++        code = line.split("!", 1)[0]
++        if code.strip():
++            active.append((line_no, code))
++    guard = re.compile(r"\bif\s*\(\s*i\s*<\s*nColumns\s*\)", re.IGNORECASE)
++    distance = re.compile(
++        r"\btest_radians2\s*=\s*\(\s*200000\.\s*/\s*Earth_radius_m\s*\)\s*\*\s*2(?!\s*\*)",
++        re.IGNORECASE,
++    )
++    return {
++        "row_index_compared_with_ncolumns_lines": [n for n, line in active if guard.search(line)],
++        "distance_threshold_multiply_by_two_lines": [n for n, line in active if distance.search(line)],
++        "note": "Pattern detection only. Reachability, executable provenance and model impact are not established.",
++    }
++
++
++def audit_file(path: Path) -> dict[str, object]:
++    raw = path.read_bytes()
++    text = raw.decode("utf-8-sig")
++    return {"filename": path.name, "sha256": hashlib.sha256(raw).hexdigest(), **audit_text(text)}
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("sources", nargs="+", type=Path)
++    args = parser.parse_args()
++    report = {
++        "sources": [audit_file(p) for p in args.sources],
++        "threshold_geometry": threshold_geometry(NOMINAL_DISTANCE_M, EARTH_RADIUS_M),
++        "scope": "Read-only source diagnostic; no earthquake forecast or full execution performed.",
++    }
++    print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/tests/test_fortran_source_audit.py b/research/tests/test_fortran_source_audit.py
+new file mode 100644
+index 0000000..64a00b2
+--- /dev/null
++++ b/research/tests/test_fortran_source_audit.py
+@@ -0,0 +1,45 @@
++import math
++
++import pytest
++
++from research.fortran_source_audit import audit_file, audit_text, threshold_geometry
++
++
++def test_original_distance_expression_implies_about_1601_km_not_200_km():
++    result = threshold_geometry(200_000.0, 6_371_000.0)
++    assert result["original_implied_arc_distance_m"] == pytest.approx(1_600_576.8, abs=0.2)
++    assert result["exact_squared_chord_for_nominal_arc"] == pytest.approx(0.000985392189, rel=1e-8)
++    assert result["original_squared_chord_threshold"] > result["exact_squared_chord_for_nominal_arc"]
++
++
++@pytest.mark.parametrize("distance,radius", [(0, 1), (-1, 1), (1, 0), (math.inf, 1), (1, math.nan)])
++def test_invalid_geometry_is_rejected(distance, radius):
++    with pytest.raises(ValueError):
++        threshold_geometry(distance, radius)
++
++
++def test_source_audit_identifies_only_active_source_patterns():
++    sample = """! IF (i < nColumns) THEN
++    IF (i < nColumns) THEN ! bad guard
++    IF (i < nRows) THEN
++    test_radians2 = (200000. / Earth_radius_m)*2 ! actual expression
++    ! test_radians2 = (200000. / Earth_radius_m)*2
++    """
++    report = audit_text(sample)
++    assert report["row_index_compared_with_ncolumns_lines"] == [2]
++    assert report["distance_threshold_multiply_by_two_lines"] == [4]
++
++
++def test_exponentiation_is_not_mistaken_for_multiplication():
++    report = audit_text("test_radians2 = (200000. / Earth_radius_m)**2")
++    assert report["distance_threshold_multiply_by_two_lines"] == []
++
++
++def test_audit_reads_bytes_without_modification_and_hashes_them(tmp_path):
++    source = tmp_path / "sample.f90"
++    raw = b"IF (i < nColumns) THEN\r\n"
++    source.write_bytes(raw)
++    result = audit_file(source)
++    assert result["row_index_compared_with_ncolumns_lines"] == [1]
++    assert len(result["sha256"]) == 64
++    assert source.read_bytes() == raw
